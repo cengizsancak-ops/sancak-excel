@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sancak</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  body { font-family: "Segoe UI", -apple-system, Arial, sans-serif; margin: 14px; color: #1d2733; font-size: 14px; }
+  h1 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  h1 img { width: 26px; height: 26px; }
+  p.sub { margin: 0 0 14px; color: #5a6673; font-size: 12.5px; }
+  button { display: block; width: 100%; margin: 8px 0; padding: 10px; font-size: 14px; border-radius: 6px; border: 1px solid #1b64be; background: #1b64be; color: #fff; cursor: pointer; }
+  button.alt { background: #fff; color: #1b64be; }
+  button:disabled { opacity: .5; cursor: default; }
+  label { display: block; margin: 10px 0 4px; font-size: 12.5px; color: #5a6673; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 6px; font-size: 13px; }
+  #st { margin-top: 12px; padding: 8px 10px; border-radius: 6px; font-size: 13px; display: none; }
+  #st.ok { display: block; background: #e8f5e9; border-left: 4px solid #2e7d32; }
+  #st.err { display: block; background: #fdecea; border-left: 4px solid #c62828; }
+  #st.info { display: block; background: #e3f2fd; border-left: 4px solid #1565c0; }
+  .foot { margin-top: 16px; font-size: 11.5px; color: #7a8590; line-height: 1.45; }
+</style>
+</head>
+<body>
+<h1><img src="icon-32.png" alt="">Sancak’a aktar</h1>
+<p class="sub">İlk satır sütun (değişken) adları olmalıdır. Sancak bu bilgisayarda açık olmalıdır.</p>
+<button id="bSel">Seçili alanı aktar</button>
+<button id="bSheet" class="alt">Bütün sayfayı aktar (kullanılan alan)</button>
+<label for="nm">Veri kümesinin adı (isteğe bağlı)</label>
+<input type="text" id="nm" placeholder="boş: sayfanın adı">
+<div id="st"></div>
+<div class="foot">Veri internete gönderilmez: Excel, yalnız bu bilgisayarda çalışan Sancak programına (127.0.0.1) aktarır. Sancak’ta veri alma penceresi açılır; sütun türlerini orada denetleyip “Aktar”a basın.</div>
+<script>
+  const URL0 = 'http://127.0.0.1:47815/sancak';
+  const st = (cls, msg) => { const e = document.getElementById('st'); e.className = cls; e.textContent = msg; };
+  const busy = (b) => { document.getElementById('bSel').disabled = b; document.getElementById('bSheet').disabled = b; };
+  // Excel değerleri → CSV (virgül ayraçlı, gerekirse tırnaklı; sayılar nokta ondalıklı)
+  function toCsv(values) {
+    const cell = (v) => {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'number') return isFinite(v) ? String(v) : '';
+      if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+      let s = String(v);
+      if (/[",\n\r]/.test(s) || /^\s|\s$/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
+    // tamamen boş satır ve sütunları kırp
+    let rows = values.filter((r) => r.some((v) => v !== '' && v !== null && v !== undefined));
+    if (!rows.length) return '';
+    let nc = 0;
+    rows.forEach((r) => r.forEach((v, j) => { if (v !== '' && v !== null && v !== undefined) nc = Math.max(nc, j + 1); }));
+    rows = rows.map((r) => r.slice(0, nc));
+    return rows.map((r) => r.map(cell).join(',')).join('\n');
+  }
+  async function send(useSheet) {
+    busy(true);
+    st('info', 'Okunuyor…');
+    try {
+      let payload = null;
+      await Excel.run(async (ctx) => {
+        const ws = ctx.workbook.worksheets.getActiveWorksheet();
+        const rg = useSheet ? ws.getUsedRange(true) : ctx.workbook.getSelectedRange();
+        rg.load(['values', 'address', 'rowCount', 'columnCount']);
+        ws.load('name');
+        await ctx.sync();
+        if (rg.rowCount < 2) throw new Error('En az iki satır gerekir: ilk satır sütun adları, altında veri.');
+        const csv = toCsv(rg.values);
+        if (!csv) throw new Error('Seçili alan boş.');
+        const nm = document.getElementById('nm').value.trim() || ws.name;
+        payload = { name: nm, csv, address: rg.address };
+      });
+      st('info', 'Sancak’a gönderiliyor…');
+      let r;
+      try {
+        r = await fetch(URL0 + '/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      } catch (e) {
+        throw new Error('Sancak’a ulaşılamadı. Sancak programının bu bilgisayarda açık olduğundan emin olun ve yeniden deneyin.');
+      }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error('Sancak veriyi kabul etmedi' + (j.error ? ' (' + j.error + ')' : '') + '.');
+      st('ok', '“' + payload.name + '” Sancak’a aktarıldı (' + payload.address + '). Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın.');
+    } catch (e) {
+      st('err', e.message || String(e));
+    } finally {
+      busy(false);
+    }
+  }
+  Office.onReady(async (info) => {
+    if (info.host !== Office.HostType.Excel) { st('err', 'Bu eklenti yalnız Excel’de çalışır.'); busy(true); return; }
+    document.getElementById('bSel').onclick = () => send(false);
+    document.getElementById('bSheet').onclick = () => send(true);
+    try {
+      const r = await fetch(URL0 + '/ping');
+      const j = await r.json();
+      if (j && j.ok) st('ok', 'Sancak açık (' + (j.version || '') + '). Aktarmaya hazır.');
+    } catch (e) {
+      st('info', 'Sancak şu anda açık görünmüyor. Aktarmadan önce Sancak’ı açın.');
+    }
+  });
+</script>
+</body>
+</html>
