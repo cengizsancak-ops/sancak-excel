@@ -24,13 +24,12 @@
 </head>
 <body>
 <h1><img src="icon-32.png" alt="">Sancak’a aktar</h1>
-<p class="sub">İlk satır sütun (değişken) adları olmalıdır. Sancak kapalıysa açılır ve veri aktarılır.</p>
+<p class="sub">İlk satır sütun (değişken) adları olmalıdır. Sancak bu bilgisayarda açık olmalıdır.</p>
 <button id="bSel">Seçili alanı aktar</button>
 <button id="bSheet" class="alt">Bütün sayfayı aktar (kullanılan alan)</button>
 <label for="nm">Veri kümesinin adı (isteğe bağlı)</label>
 <input type="text" id="nm" placeholder="boş: sayfanın adı">
 <div id="st"></div>
-<button id="bStart" class="alt" style="display:none">Sancak’ı başlat</button>
 <div class="foot">Veri internete gönderilmez: Excel, yalnız bu bilgisayarda çalışan Sancak programına (127.0.0.1) aktarır. Sancak’ta veri alma penceresi açılır; sütun türlerini orada denetleyip “Aktar”a basın.</div>
 <script>
   const URL0 = 'http://127.0.0.1:47815/sancak';
@@ -54,27 +53,6 @@
     rows = rows.map((r) => r.slice(0, nc));
     return rows.map((r) => r.map(cell).join(',')).join('\n');
   }
-  // Sancak açık mı?
-  async function ping() {
-    try { const r = await fetch(URL0 + '/ping', { cache: 'no-store' }); const j = await r.json(); return !!(j && j.ok); } catch (e) { return false; }
-  }
-  // Sancak kapalıysa sancak:// bağlantısıyla başlat (kurulumda tanıtılır); engellenirse “Sancak’ı başlat” düğmesi gösterilir
-  function openLink() {
-    try { const a = document.createElement('a'); a.href = 'sancak://aktar'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
-  }
-  function launch() {
-    try { const f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'sancak://aktar'; document.body.appendChild(f); setTimeout(() => f.remove(), 3000); } catch (e) {}
-    openLink();
-    setTimeout(() => { if (document.getElementById('st').textContent.startsWith('Sancak açılıyor')) document.getElementById('bStart').style.display = 'block'; }, 6000);
-  }
-  async function waitUp(ms) {
-    const t0 = Date.now();
-    while (Date.now() - t0 < ms) {
-      await new Promise((res) => setTimeout(res, 1000));
-      if (await ping()) { await new Promise((res) => setTimeout(res, 1500)); return true; }
-    }
-    return false;
-  }
   async function send(useSheet) {
     busy(true);
     st('info', 'Okunuyor…');
@@ -92,13 +70,6 @@
         const nm = document.getElementById('nm').value.trim() || ws.name;
         payload = { name: nm, csv, address: rg.address };
       });
-      if (!(await ping())) {
-        st('info', 'Sancak açılıyor…');
-        launch();
-        const up = await waitUp(30000);
-        document.getElementById('bStart').style.display = 'none';
-        if (!up) throw new Error('Sancak açılamadı. Sancak’ı Başlat menüsünden (Mac’te Uygulamalar klasöründen) açın ve yeniden deneyin. İlk açılışta Windows “Sancak açılsın mı?” diye sorabilir; “Aç”ı ve “her zaman izin ver”i seçin.');
-      }
       st('info', 'Sancak’a gönderiliyor…');
       let r;
       try {
@@ -119,14 +90,12 @@
     if (info.host !== Office.HostType.Excel) { st('err', 'Bu eklenti yalnız Excel’de çalışır.'); busy(true); return; }
     document.getElementById('bSel').onclick = () => send(false);
     document.getElementById('bSheet').onclick = () => send(true);
-    document.getElementById('bStart').onclick = () => { openLink(); try { Office.context.ui.openBrowserWindow('sancak://aktar'); } catch (e) {} };
     try {
       const r = await fetch(URL0 + '/ping');
       const j = await r.json();
       if (j && j.ok) st('ok', 'Sancak açık (' + (j.version || '') + '). Aktarmaya hazır.');
-      else throw new Error('');
     } catch (e) {
-      st('info', 'Sancak şu anda kapalı; aktar düğmesine basınca açılır.');
+      st('info', 'Sancak şu anda açık görünmüyor. Aktarmadan önce Sancak’ı açın.');
     }
   });
 </script>
