@@ -27,6 +27,8 @@
 <p class="sub">İlk satır sütun (değişken) adları olmalıdır. Sancak kapalıysa açılır ve veri aktarılır.</p>
 <button id="bSel">Seçili alanı aktar</button>
 <button id="bSheet" class="alt">Bütün sayfayı aktar (kullanılan alan)</button>
+<button id="bTidy" class="alt" title="Birleştirilmiş hücreli, iki satır başlıklı, blokları yan yana duran çizelge: Sancak’ta “Excel çizelgesini analize hazırla” sihirbazında açılır">Excel çizelgemi yapıştırayım</button>
+<p class="sub" style="margin-top:2px">Çizelgeniz veri girişi biçiminde değilse (birleştirilmiş hücreler, iki satırlı başlık, yan yana bloklar) bu düğmeyi kullanın; tek hücre seçiliyse sayfanın kullanılan alanı gönderilir.</p>
 <label for="nm">Veri kümesinin adı (isteğe bağlı)</label>
 <input type="text" id="nm" placeholder="boş: sayfanın adı">
 <div id="st"></div>
@@ -35,7 +37,7 @@
 <script>
   const URL0 = 'http://127.0.0.1:47815/sancak';
   const st = (cls, msg) => { const e = document.getElementById('st'); e.className = cls; e.textContent = msg; };
-  const busy = (b) => { document.getElementById('bSel').disabled = b; document.getElementById('bSheet').disabled = b; };
+  const busy = (b) => { ['bSel', 'bSheet', 'bTidy'].forEach((i) => { const e = document.getElementById(i); if (e) e.disabled = b; }); };
   // Excel değerleri → CSV (virgül ayraçlı, gerekirse tırnaklı; sayılar nokta ondalıklı)
   function toCsv(values) {
     const cell = (v) => {
@@ -75,22 +77,29 @@
     }
     return false;
   }
-  async function send(useSheet) {
+  async function send(useSheet, tidy) {
     busy(true);
     st('info', 'Okunuyor…');
     try {
       let payload = null;
       await Excel.run(async (ctx) => {
         const ws = ctx.workbook.worksheets.getActiveWorksheet();
-        const rg = useSheet ? ws.getUsedRange(true) : ctx.workbook.getSelectedRange();
+        let rg = useSheet ? ws.getUsedRange(true) : ctx.workbook.getSelectedRange();
         rg.load(['values', 'address', 'rowCount', 'columnCount']);
         ws.load('name');
         await ctx.sync();
+        // “Excel çizelgemi yapıştırayım”: tek hücre seçiliyse sayfanın kullanılan alanı
+        if (tidy && rg.rowCount * rg.columnCount <= 1) {
+          rg = ws.getUsedRange(true);
+          rg.load(['values', 'address', 'rowCount', 'columnCount']);
+          await ctx.sync();
+        }
         if (rg.rowCount < 2) throw new Error('En az iki satır gerekir: ilk satır sütun adları, altında veri.');
         const csv = toCsv(rg.values);
         if (!csv) throw new Error('Seçili alan boş.');
         const nm = document.getElementById('nm').value.trim() || ws.name;
         payload = { name: nm, csv, address: rg.address };
+        if (tidy) payload.mode = 'cizelge';
       });
       if (!(await ping())) {
         st('info', 'Sancak açılıyor…');
@@ -108,7 +117,7 @@
       }
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error('Sancak veriyi kabul etmedi' + (j.error ? ' (' + j.error + ')' : '') + '.');
-      st('ok', '“' + payload.name + '” Sancak’a aktarıldı (' + payload.address + '). Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın.');
+      st('ok', tidy ? '“' + payload.name + '” çizelgesi Sancak’a gönderildi (' + payload.address + '). Sancak’ta “Excel çizelgesini analize hazırla” penceresinde başlık ve etiket sütunlarını denetleyip “Yeni veri dosyası olarak aç”a basın.' : '“' + payload.name + '” Sancak’a aktarıldı (' + payload.address + '). Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın.');
     } catch (e) {
       st('err', e.message || String(e));
     } finally {
@@ -119,6 +128,7 @@
     if (info.host !== Office.HostType.Excel) { st('err', 'Bu eklenti yalnız Excel’de çalışır.'); busy(true); return; }
     document.getElementById('bSel').onclick = () => send(false);
     document.getElementById('bSheet').onclick = () => send(true);
+    document.getElementById('bTidy').onclick = () => send(false, true);
     document.getElementById('bStart').onclick = () => { openLink(); try { Office.context.ui.openBrowserWindow('sancak://aktar'); } catch (e) {} };
     try {
       const r = await fetch(URL0 + '/ping');
