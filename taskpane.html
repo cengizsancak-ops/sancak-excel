@@ -90,7 +90,7 @@
     openLink('sancak://pano');
     try { Office.context.ui.openBrowserWindow('sancak://pano'); } catch (e) {}
     document.getElementById('bClip').style.display = 'none';
-    st('ok', 'Veri panoya kopyalandı ve Sancak’a gönderildi. Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın. Sancak açılmadıysa açıp bu düğmeye yeniden basın.');
+    st('ok', 'Veri panoya kopyalandı. Sancak’a geçin (Command+Tab ya da Dock’tan; kapalıysa açın): veri kendiliğinden gelir. Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın.');
   }
   async function send(useSheet, tidy) {
     busy(true);
@@ -125,7 +125,7 @@
         if (!up && isMac) {
           clipText = '#SANCAK-EXCEL|' + (payload.mode || '') + '|' + encodeURIComponent(payload.name) + '\n' + payload.csv;
           document.getElementById('bClip').style.display = 'block';
-          st('info', 'Excel bu bilgisayardaki Sancak’a doğrudan ulaşamadı (Mac Excel bu bağlantıyı engelleyebilir). “Panoyla aktar” düğmesine basın: veri panoya kopyalanır ve Sancak onu alır.');
+          st('info', 'Excel bu bilgisayardaki Sancak’a doğrudan ulaşamadı (Mac Excel bu bağlantıyı engelleyebilir). “Panoyla aktar” düğmesine basın, sonra Sancak’a geçin: veri panodan kendiliğinden gelir.');
           return;
         }
         if (!up) throw new Error('Sancak açılamadı. Sancak’ı Başlat menüsünden (Mac’te Uygulamalar klasöründen) açın ve yeniden deneyin. İlk açılışta Windows “Sancak açılsın mı?” diye sorabilir; “Aç”ı ve “her zaman izin ver”i seçin.');
