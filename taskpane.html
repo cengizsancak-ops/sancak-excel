@@ -90,7 +90,7 @@
     openLink('sancak://pano');
     try { Office.context.ui.openBrowserWindow('sancak://pano'); } catch (e) {}
     document.getElementById('bClip').style.display = 'none';
-    st('ok', 'Veri panoya kopyalandı. Sancak’a geçin (Command+Tab ya da Dock’tan; kapalıysa açın): veri kendiliğinden gelir. Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın.');
+    st('ok', 'Veri panoya kopyalandı. Sancak açılmadıysa Sancak’ı açın (ya da Command+Tab ile Sancak’a geçin); veri kendiliğinden alınır. Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın.');
   }
   async function send(useSheet, tidy) {
     busy(true);
