@@ -33,6 +33,7 @@
 <input type="text" id="nm" placeholder="boş: sayfanın adı">
 <div id="st"></div>
 <button id="bStart" class="alt" style="display:none">Sancak’ı başlat</button>
+<button id="bClip" style="display:none">Panoyla aktar</button>
 <div class="foot">Veri internete gönderilmez: Excel, yalnız bu bilgisayarda çalışan Sancak programına (127.0.0.1) aktarır. Sancak’ta veri alma penceresi açılır; sütun türlerini orada denetleyip “Aktar”a basın.</div>
 <script>
   const URL0 = 'http://127.0.0.1:47815/sancak';
@@ -61,8 +62,8 @@
     try { const r = await fetch(URL0 + '/ping', { cache: 'no-store' }); const j = await r.json(); return !!(j && j.ok); } catch (e) { return false; }
   }
   // Sancak kapalıysa sancak:// bağlantısıyla başlat (kurulumda tanıtılır); engellenirse “Sancak’ı başlat” düğmesi gösterilir
-  function openLink() {
-    try { const a = document.createElement('a'); a.href = 'sancak://aktar'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
+  function openLink(u) {
+    try { const a = document.createElement('a'); a.href = u || 'sancak://aktar'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
   }
   function launch() {
     try { const f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'sancak://aktar'; document.body.appendChild(f); setTimeout(() => f.remove(), 3000); } catch (e) {}
@@ -77,8 +78,23 @@
     }
     return false;
   }
+  // Mac Excel'in paneli bu bilgisayardaki Sancak'a doğrudan bağlanamazsa: veri panoya kopyalanır, sancak://pano bağlantısı Sancak'ı açar,
+  // Sancak panodaki işaretli veriyi alır (işaret satırı: #SANCAK-EXCEL|kip|ad). Pano yazımı ayrı bir tıklamayla yapılır (tarayıcı kuralı).
+  let clipText = '';
+  const isMac = /Mac/i.test(navigator.platform || navigator.userAgent || '');
+  async function viaClip() {
+    let ok = false;
+    try { await navigator.clipboard.writeText(clipText); ok = true; } catch (e) {}
+    if (!ok) { try { const ta = document.createElement('textarea'); ta.value = clipText; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e) {} }
+    if (!ok) { st('err', 'Veri panoya kopyalanamadı. Excel’de alanı seçip Command+C ile kopyalayın, Sancak’ta veri tablosuna Command+V ile yapıştırın.'); return; }
+    openLink('sancak://pano');
+    try { Office.context.ui.openBrowserWindow('sancak://pano'); } catch (e) {}
+    document.getElementById('bClip').style.display = 'none';
+    st('ok', 'Veri panoya kopyalandı ve Sancak’a gönderildi. Sancak penceresinde sütun türlerini denetleyip “Aktar”a basın. Sancak açılmadıysa açıp bu düğmeye yeniden basın.');
+  }
   async function send(useSheet, tidy) {
     busy(true);
+    document.getElementById('bClip').style.display = 'none';
     st('info', 'Okunuyor…');
     try {
       let payload = null;
@@ -104,8 +120,14 @@
       if (!(await ping())) {
         st('info', 'Sancak açılıyor…');
         launch();
-        const up = await waitUp(30000);
+        const up = await waitUp(isMac ? 8000 : 30000);
         document.getElementById('bStart').style.display = 'none';
+        if (!up && isMac) {
+          clipText = '#SANCAK-EXCEL|' + (payload.mode || '') + '|' + encodeURIComponent(payload.name) + '\n' + payload.csv;
+          document.getElementById('bClip').style.display = 'block';
+          st('info', 'Excel bu bilgisayardaki Sancak’a doğrudan ulaşamadı (Mac Excel bu bağlantıyı engelleyebilir). “Panoyla aktar” düğmesine basın: veri panoya kopyalanır ve Sancak onu alır.');
+          return;
+        }
         if (!up) throw new Error('Sancak açılamadı. Sancak’ı Başlat menüsünden (Mac’te Uygulamalar klasöründen) açın ve yeniden deneyin. İlk açılışta Windows “Sancak açılsın mı?” diye sorabilir; “Aç”ı ve “her zaman izin ver”i seçin.');
       }
       st('info', 'Sancak’a gönderiliyor…');
@@ -129,6 +151,7 @@
     document.getElementById('bSel').onclick = () => send(false);
     document.getElementById('bSheet').onclick = () => send(true);
     document.getElementById('bTidy').onclick = () => send(false, true);
+    document.getElementById('bClip').onclick = () => viaClip();
     document.getElementById('bStart').onclick = () => { openLink(); try { Office.context.ui.openBrowserWindow('sancak://aktar'); } catch (e) {} };
     try {
       const r = await fetch(URL0 + '/ping');
